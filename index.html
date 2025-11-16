@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <title>加拿大退休金简易计算器（CPP + OAS + GIS）</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px;
+      line-height: 1.6;
+      background: #f5f5f7;
+    }
+    h1, h2 {
+      text-align: center;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    input, select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    .btn {
+      display: inline-block;
+      padding: 10px 20px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 600;
+      background: #0066cc;
+      color: #fff;
+      margin-top: 8px;
+    }
+    .btn-secondary {
+      background: #e0e0e0;
+      color: #333;
+      margin-left: 8px;
+    }
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      margin: 4px 0;
+      font-size: 15px;
+    }
+    .result-label {
+      font-weight: 600;
+    }
+    .result-value {
+      font-variant-numeric: tabular-nums;
+    }
+    .note {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+    .warning {
+      font-size: 12px;
+      color: #b00020;
+      margin-top: 4px;
+    }
+    .section-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      border-left: 4px solid #0066cc;
+      padding-left: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>加拿大退休金简易计算器</h1>
+  <p style="text-align:center;font-size:13px;color:#666;">
+    仅供个人估算使用，数据为简化模型。CPP / OAS / GIS 最终金额以 Service Canada 官方结果为准。
+  </p>
+
+  <!-- 基本信息 -->
+  <div class="card">
+    <div class="section-title">一、基本信息</div>
+    <div class="grid">
+      <div>
+        <label for="age">当前年龄（岁）</label>
+        <input type="number" id="age" value="66" min="55" max="100" />
+      </div>
+      <div>
+        <label for="retAgeCPP">计划开始领取 CPP 的年龄</label>
+        <input type="number" id="retAgeCPP" value="65" min="60" max="70" />
+        <div class="note">
+          简化假设：每提前 1 年，CPP -7.2%；每推迟 1 年，+8.4%（来自官方 actuarial 调整）。 
+        </div>
+      </div>
+      <div>
+        <label for="oasAge">计划开始领取 OAS 的年龄</label>
+        <input type="number" id="oasAge" value="65" min="65" max="70" />
+        <div class="note">
+          简化假设：每推迟 1 年，OAS +7.2%；75 岁以上自动 +10%（当前规则）。
+        </div>
+      </div>
+      <div>
+        <label for="yearsInCanada">
+          18 岁以后在加拿大居住年数（用于 OAS 部分养老金）
+        </label>
+        <input type="number" id="yearsInCanada" value="40" min="0" max="60" />
+        <div class="note">
+          满 40 年为全额 OAS，少于 40 年按比例折算。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 收入与家庭状况 -->
+  <div class="card">
+    <div class="section-title">二、收入与家庭状况</div>
+    <div class="grid">
+      <div>
+        <label for="cppAt65">估计 65 岁时 CPP 每月金额（$）</label>
+        <input type="number" id="cppAt65" value="800" min="0" step="10" />
+        <div class="note">
+          请根据 My Service Canada 的 CPP 估算值填写，或自己估算。
+        </div>
+      </div>
+      <div>
+        <label for="otherIncome">
+          其他年收入（$，不含 CPP / OAS / GIS）
+        </label>
+        <input type="number" id="otherIncome" value="10000" min="0" step="500" />
+        <div class="note">
+          如 RRSP 提取、工作收入、雇主养老金等，用于 GIS 估算。
+        </div>
+      </div>
+      <div>
+        <label for="maritalStatus">婚姻状况（GIS 用）</label>
+        <select id="maritalStatus">
+          <option value="single">单身 / 丧偶 / 离异</option>
+          <option value="couple_full_oas">
+            有配偶，配偶领取全额 OAS
+          </option>
+          <option value="couple_no_oas">
+            有配偶，配偶不领 OAS
+          </option>
+        </select>
+      </div>
+      <div>
+        <label for="combinedIncome">
+          配偶年收入（$，如有配偶）
+        </label>
+        <input type="number" id="combinedIncome" value="0" min="0" step="500" />
+        <div class="note">
+          仅在有配偶时考虑，用于 GIS 估算夫妇合并收入。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 按钮 -->
+  <div class="card">
+    <button class="btn" onclick="calculate()">计算退休金金额</button>
+    <button class="btn btn-secondary" onclick="resetForm()">重置</button>
+    <div class="warning">
+      提醒：GIS 计算规则非常复杂，这里使用的是极度简化的线性近似，仅用于大致感受，
+      精确金额请使用政府的 OAS / GIS 估算器。
+      <br><br>
+      <strong>官方计算器推荐：</strong><br>
+      1）加拿大官方（CPP， OAS etc）：<a href="https://www.canada.ca/en/services/benefits/publicpensions/cpp/retirement-income-calculator.html?utm_source=chatgpt.com" target="_blank" style="color: #0066cc;">Canadian Retirement Income Calculator</a><br>
+      2）OAS & GIS 专用：<a href="https://estimateursv-oasestimator.service.canada.ca/?utm_source=chatgpt.com" target="_blank" style="color: #0066cc;">OAS & GIS 估算器</a><br>
+      3）第三方计算器（BlueShore Financial 的 CPP & OAS Benefits Calculator）：<a href="https://www.blueshorefinancial.com/personal-banking/tools-calculators/cpp-oas-benefits-calculator?utm_source=chatgpt.com" target="_blank" style="color: #0066cc;">CPP & OAS Benefits Calculator</a>
+    </div>
+  </div>
+
+  <!-- 结果 -->
+  <div class="card">
+    <div class="section-title">三、估算结果（每月）</div>
+    <div class="result-row">
+      <div class="result-label">CPP 估算：</div>
+      <div class="result-value" id="cppResult">$0.00</div>
+    </div>
+    <div class="result-row">
+      <div class="result-label">OAS 估算：</div>
+      <div class="result-value" id="oasResult">$0.00</div>
+    </div>
+    <div class="result-row">
+      <div class="result-label">GIS 估算（简化）：</div>
+      <div class="result-value" id="gisResult">$0.00</div>
+    </div>
+    <hr>
+    <div class="result-row" style="font-size:16px;">
+      <div class="result-label">合计（CPP + OAS + GIS）：</div>
+      <div class="result-value" id="totalMonthly">$0.00</div>
+    </div>
+    <div class="result-row">
+      <div class="result-label">合计年收入（×12）：</div>
+      <div class="result-value" id="totalYearly">$0.00</div>
+    </div>
+  </div>
+
+  <script>
+    function calculateCPP(cppAt65, retAgeCPP) {
+      // 来自官方说明：每提前 1 年，CPP -7.2%；每推迟 1 年，+8.4%
+      // 这里只做线性近似，实际还有月度计算。
+      const diff = retAgeCPP - 65;
+      let factor;
+      if (diff === 0) {
+        factor = 1.0;
+      } else if (diff > 0) {
+        factor = 1 + 0.084 * diff;
+      } else {
+        factor = 1 + 0.072 * diff; // diff 为负数，相当于减去
+      }
+      if (factor < 0) factor = 0;
+      return cppAt65 * factor;
+    }
+
+    function calculateOAS(age, oasAge, yearsInCanada) {
+      if (age < oasAge) return 0;
+
+      // 2025 年 10–12 月的最大 OAS 金额（示例值，来自政府公布）
+      // 65–74: 740.09；75+: 814.10
+      let baseMax = age >= 75 ? 814.10 : 740.09;
+
+      // 按居住年限比例（最多 40 年）
+      const ratio = Math.min(Math.max(yearsInCanada, 0), 40) / 40.0;
+      let oas = baseMax * ratio;
+
+      // 如果选择推迟领取（65–70），每推迟 1 年 +7.2%，这是官方给出的近似规则
+      const diff = oasAge - 65;
+      if (diff > 0 && oasAge <= 70) {
+        const factor = 1 + 0.072 * diff;
+        oas *= factor;
+      }
+
+      return oas;
+    }
+
+    function calculateGIS(oasMonthly, cppMonthly, otherIncomeYearly, maritalStatus, spouseIncome) {
+      // 极简 GIS 近似模型：
+      // 1. 根据婚姻状况，选取一个「最大 GIS」和「收入上限」，数据参考 2025 年 10–12 月官方表格。
+      // 2. 计算家庭年收入：CPP + OAS + 其他收入 (+ 配偶收入)。
+      // 3. 如果收入 >= 上限，GIS = 0；否则 GIS = max * (1 - income / 上限)。
+      //    完全是简化的线性近似，真实 GIS 有分段和不同扣减率。
+      const MONTHS = 12;
+      const oasYear = oasMonthly * MONTHS;
+      const cppYear = cppMonthly * MONTHS;
+      const other = Math.max(otherIncomeYearly, 0);
+      const spouse = Math.max(spouseIncome || 0, 0);
+
+      let incomeForGIS;
+      let maxGISMonthly;
+      let incomeThreshold;
+
+      if (maritalStatus === "single") {
+        // 官方：单身，收入 < 22,440，最大 GIS ~ 1,105.43/月
+        maxGISMonthly = 1105.43;
+        incomeThreshold = 22440;
+        incomeForGIS = oasYear + cppYear + other;
+      } else if (maritalStatus === "couple_full_oas") {
+        // 官方：夫妻都领 OAS，合并收入 < 29,616，最大 GIS ~ 665.41/月（每人）
+        maxGISMonthly = 665.41;
+        incomeThreshold = 29616;
+        incomeForGIS = oasYear + cppYear + other + spouse;
+      } else {
+        // 有配偶但配偶不领 OAS 的情况，官方上限 ~53,808，最大 GIS ~1,105.43/月
+        maxGISMonthly = 1105.43;
+        incomeThreshold = 53808;
+        incomeForGIS = oasYear + cppYear + other + spouse;
+      }
+
+      if (incomeForGIS >= incomeThreshold) {
+        return 0;
+      }
+
+      const ratio = 1 - incomeForGIS / incomeThreshold;
+      let gisMonthly = maxGISMonthly * ratio;
+      if (gisMonthly < 0) gisMonthly = 0;
+
+      return gisMonthly;
+    }
+
+    function formatMoney(value) {
+      return "$" + value.toFixed(2);
+    }
+
+    function calculate() {
+      const age = parseFloat(document.getElementById("age").value) || 0;
+      const retAgeCPP = parseFloat(document.getElementById("retAgeCPP").value) || 65;
+      const oasAge = parseFloat(document.getElementById("oasAge").value) || 65;
+      const yearsInCanada = parseFloat(document.getElementById("yearsInCanada").value) || 0;
+
+      const cppAt65 = parseFloat(document.getElementById("cppAt65").value) || 0;
+      const otherIncome = parseFloat(document.getElementById("otherIncome").value) || 0;
+      const maritalStatus = document.getElementById("maritalStatus").value;
+      const spouseIncome = parseFloat(document.getElementById("combinedIncome").value) || 0;
+
+      const cppMonthly = calculateCPP(cppAt65, retAgeCPP);
+      const oasMonthly = calculateOAS(age, oasAge, yearsInCanada);
+      const gisMonthly = calculateGIS(oasMonthly, cppMonthly, otherIncome, maritalStatus, spouseIncome);
+
+      const totalMonthly = cppMonthly + oasMonthly + gisMonthly;
+      const totalYearly = totalMonthly * 12;
+
+      document.getElementById("cppResult").textContent = formatMoney(cppMonthly);
+      document.getElementById("oasResult").textContent = formatMoney(oasMonthly);
+      document.getElementById("gisResult").textContent = formatMoney(gisMonthly);
+      document.getElementById("totalMonthly").textContent = formatMoney(totalMonthly);
+      document.getElementById("totalYearly").textContent = formatMoney(totalYearly);
+    }
+
+    function resetForm() {
+      document.getElementById("age").value = 66;
+      document.getElementById("retAgeCPP").value = 65;
+      document.getElementById("oasAge").value = 65;
+      document.getElementById("yearsInCanada").value = 40;
+      document.getElementById("cppAt65").value = 800;
+      document.getElementById("otherIncome").value = 10000;
+      document.getElementById("maritalStatus").value = "single";
+      document.getElementById("combinedIncome").value = 0;
+      document.getElementById("cppResult").textContent = "$0.00";
+      document.getElementById("oasResult").textContent = "$0.00";
+      document.getElementById("gisResult").textContent = "$0.00";
+      document.getElementById("totalMonthly").textContent = "$0.00";
+      document.getElementById("totalYearly").textContent = "$0.00";
+    }
+  </script>
+</body>
+</html>
